@@ -1574,9 +1574,10 @@ function renderHs() {
     </div>
   `).join("");
 }
-function renderCarryForward(locationId) {
+function renderCarryForward(locationId, audit) {
   const wrap = document.getElementById("carryForward");
-  const actions = state.actions.filter(a => a.locationId === locationId && ["open","ongoing","partially met","not met"].includes(a.status));
+  const reviews = audit && audit.previousActionReviews || [];
+  const actions = state.actions.filter(a => a.locationId === locationId && (!audit || String(a.sourceAuditId)!==String(audit.id)) && (["open","ongoing","partially met","not met"].includes(String(a.status || "").toLowerCase()) || reviews.some(r=>String(r.actionId)===String(a.id))));
   if (!actions.length) {
     wrap.innerHTML = '<div class="muted">No previous actions to review.</div>';
     return;
@@ -1586,12 +1587,20 @@ function renderCarryForward(locationId) {
       <strong>${esc(a.area || "General")}</strong>
       <div>${esc(a.text)}</div>
       <div class="grid three" style="margin-top:8px">
-        <div><label>Review outcome</label><select data-cf-id="${a.id}" data-cf-status><option value="met">Met</option><option value="partially met">Partially met</option><option value="not met">Not met</option><option value="ongoing">Ongoing</option></select></div>
+        <div><label>Review outcome</label><select data-cf-id="${a.id}" data-cf-status><option value="">Select review outcome</option><option value="met">Met</option><option value="partially met">Partially met</option><option value="not met">Not met</option><option value="ongoing">Ongoing</option></select></div>
         <div><label>Owner</label><input type="text" value="${esc(a.owner || "")}" data-cf-owner="${a.id}"></div>
         <div><label>Review notes</label><input type="text" data-cf-notes="${a.id}"></div>
       </div>
     </div>
   `).join("");
+}
+function restoreCarryForwardReview(audit){
+  renderCarryForward(audit.locationId,audit);
+  (audit.previousActionReviews||[]).forEach(function(review){
+    var select=Array.from(document.querySelectorAll('[data-cf-status]')).find(function(el){return String(el.dataset.cfId)===String(review.actionId);});
+    if(select)select.value=String(review.status||'').toLowerCase();
+    var note=document.querySelector('[data-cf-notes="'+review.actionId+'"]');if(note)note.value=review.notes||'';
+  });
 }
 function loadAudit() {
   const locId = document.getElementById("auditLocation").value;
@@ -1783,7 +1792,7 @@ function collectHs() {
 function reviewCarryForward(auditDate) {
   document.querySelectorAll("[data-cf-status]").forEach(select => {
     const action = state.actions.find(a => a.id === select.dataset.cfId);
-    if (!action) return;
+    if (!action || !select.value) return;
     action.status = select.value;
     action.reviewDate = auditDate;
     action.owner = (document.querySelector(`[data-cf-owner="${action.id}"]`) || {}).value || action.owner || "";
@@ -24755,6 +24764,7 @@ body.v123PhotoFix input[data-photo]{
     if (E("auditLocation")) E("auditLocation").value = audit.locationId;
     if (typeof draftActions !== "undefined") draftActions = clone(audit.auditActions || []);
     setRows(clone(audit.items || []));
+    restoreCarryForwardReview(audit);
     refreshUi();
 
     setTimeout(refreshLayout, 50);
@@ -32401,6 +32411,21 @@ body.v195ShowRooms #newAudit #v162AuditTools #v191SaveAudit{
       if(i<0)return a;var o=oldActions.splice(i,1)[0];return Object.assign({},o,a,{id:o.id,status:o.status,raisedDate:o.raisedDate,reviewDate:o.reviewDate,reviewNotes:o.reviewNotes});
     });
     s.actions = (s.actions || []).filter(a=>String(a.sourceAuditId)!==String(id)).concat(nextActions);
+    var reviews = Array.isArray(audit.previousActionReviews) ? audit.previousActionReviews.slice() : [];
+    document.querySelectorAll('[data-cf-status]').forEach(function(select){
+      if (!select.value) return;
+      var action = (s.actions || []).find(function(a){return String(a.id) === String(select.dataset.cfId) && String(a.locationId) === String(audit.locationId) && String(a.sourceAuditId) !== String(audit.id);});
+      if (!action) return;
+      var noteInput = document.querySelector('[data-cf-notes="'+action.id+'"]');
+      var status = {met:'Met','partially met':'Partially met','not met':'Not met',ongoing:'Ongoing'}[select.value];
+      if (!status) return;
+      action.status=status;action.latestAuditStatus=status;action.reviewDate=audit.date;
+      action.reviewNotes=noteInput && noteInput.value || 'Reviewed during audit on '+audit.date+'.';
+      action.reviewedByAuditId=audit.id;
+      reviews=reviews.filter(function(r){return String(r.actionId)!==String(action.id);});
+      reviews.push({actionId:action.id,area:action.area,element:action.element,text:action.text,status:status,notes:action.reviewNotes,date:audit.date});
+    });
+    audit.previousActionReviews=reviews;
     await persistState(s);
     state = s;
     if (window.v177AuditWorkflow && window.v177AuditWorkflow.finishEdit) window.v177AuditWorkflow.finishEdit();
