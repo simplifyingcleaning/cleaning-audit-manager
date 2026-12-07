@@ -2,6 +2,14 @@
 <!-- Deployment refresh: online-save repair, 23 October 2026. -->
 <html lang="en">
 <head>
+<script id="v227-toilet-element-scope">
+window.v227ToiletScope=(function(){
+  function excluded(area,element){return /\b(toilets?|washrooms?|bathrooms?|wc|wcs|restrooms?|lavator(?:y|ies))\b/i.test(String(area||'')) && /fire extinguisher/i.test(String(element||''));}
+  function rows(list){return (list||[]).filter(function(row){return !row || !excluded(row.area,row.element);});}
+  function template(area,list){return (list||[]).filter(function(element){return !excluded(area,element);});}
+  return {excluded:excluded,rows:rows,template:template};
+})();
+</script>
 <script id="v224-status-observation-sync">
 (function(){
   var defaults = {
@@ -17021,7 +17029,7 @@ body{background:linear-gradient(180deg,#f7f9ff 0%,#eef3fb 100%)}
   }
 
   function reportItems(audit){
-    var items = (audit.items || []).slice();
+    var items = window.v227ToiletScope.rows(audit.items);
 
     if (isDdsBarton(audit)) {
       items = items.filter(function(row){ return !isDecon(row.area); });
@@ -24460,7 +24468,7 @@ body.v123PhotoFix input[data-photo]{
   }
 
   function canonicalDentalRows(list){
-    list = Array.isArray(list) ? list : [];
+    list = window.v227ToiletScope.rows(Array.isArray(list) ? list : []);
     var areas = [];
     list.forEach(function(row){
       if (row && row.area && !areas.some(function(area){ return norm(area) === norm(row.area); })) areas.push(row.area);
@@ -25965,7 +25973,7 @@ body.v123PhotoFix input[data-photo]{
     };
   }
   function canonicalRows(list, type){
-    list = Array.isArray(list) ? list : [];
+    list = window.v227ToiletScope.rows(Array.isArray(list) ? list : []);
     var areas = [];
     list.forEach(function(row){
       if (row && row.area && !areas.some(function(area){ return norm(area) === norm(row.area); })) areas.push(row.area);
@@ -25974,7 +25982,7 @@ body.v123PhotoFix input[data-photo]{
     areas.forEach(function(area){
       var areaRows = list.filter(function(row){ return norm(row.area) === norm(area); });
       var fr = isHealthcareType(type) ? (areaRows.map(function(row){ return text(row.fr).trim(); }).filter(Boolean)[0] || "") : "";
-      lockedElements(type, area).forEach(function(element){
+      window.v227ToiletScope.template(area,lockedElements(type, area)).forEach(function(element){
         var key = elementKey(element);
         var matches = (areaRows.some(function(row){ return norm(row.element) === norm(element); }) ? areaRows.filter(function(row){ return norm(row.element) === norm(element); }) : areaRows.filter(function(row){ return elementKey(row.element) === key; }));
         output.push(makeRow(area, fr, element, matches));
@@ -29358,7 +29366,7 @@ body.v195ShowRooms #newAudit #v162AuditTools #v191SaveAudit{
     };
   }
   function canonicalRows(list, type, location){
-    list = Array.isArray(list) ? list : [];
+    list = window.v227ToiletScope.rows(Array.isArray(list) ? list : []);
     if (!isHealthcareType(type)) {
       try {
         if (window.v184ElementLockCheck && typeof window.v184ElementLockCheck.canonicalRows === "function") return window.v184ElementLockCheck.canonicalRows(list, type);
@@ -29806,7 +29814,7 @@ body.v195ShowRooms #newAudit #v162AuditTools #v191SaveAudit{
     };
   }
   function canonicalCommercialRows(list, location, includeNewChecks){
-    list = Array.isArray(list) ? list : [];
+    list = window.v227ToiletScope.rows(Array.isArray(list) ? list : []);
     var areas = [];
     list.forEach(function(row){ if (row && row.area && !areas.some(function(area){ return norm(area) === norm(row.area); })) areas.push(row.area); });
     (Array.isArray(location && location.rooms) ? location.rooms : []).forEach(function(room){
@@ -29816,7 +29824,7 @@ body.v195ShowRooms #newAudit #v162AuditTools #v191SaveAudit{
     var out = [];
     areas.forEach(function(area){
       var areaRows = list.filter(function(row){ return norm(row.area) === norm(area); });
-      commercialElements(area).forEach(function(element){
+      window.v227ToiletScope.template(area,commercialElements(area)).forEach(function(element){
         if(includeNewChecks===false && /^(Fire extinguishers|Room dividers)/.test(element) && !areaRows.some(function(row){return norm(row.element)===norm(element);})) return;
         var key = elementKey(element);
         out.push(makeRow(area, element, (areaRows.some(function(row){ return norm(row.element) === norm(element); }) ? areaRows.filter(function(row){ return norm(row.element) === norm(element); }) : areaRows.filter(function(row){ return elementKey(row.element) === key; }))));
@@ -30489,7 +30497,7 @@ body.v195ShowRooms #newAudit #v162AuditTools #v191SaveAudit{
     return (stateSafe().locations || []).find(function(location){ return String(location.id) === String(id); }) || null;
   }
   function canonicalRows(list, type, loc){
-    list = Array.isArray(list) ? list : [];
+    list = window.v227ToiletScope.rows(Array.isArray(list) ? list : []);
     if (!isHealthcare(type)) return list;
     var areas = [];
     list.forEach(function(row){ if (row && row.area && !areas.some(function(area){ return norm(area) === norm(row.area); })) areas.push(row.area); });
@@ -30502,7 +30510,7 @@ body.v195ShowRooms #newAudit #v162AuditTools #v191SaveAudit{
       var areaRows = list.filter(function(row){ return norm(row.area) === norm(area); });
       var room = (Array.isArray(loc && loc.rooms) ? loc.rooms : []).find(function(item){ return norm(item && item.name) === norm(area); }) || {};
       var fr = areaRows.map(function(row){ return text(row.fr); }).filter(Boolean)[0] || text(room.fr);
-      elements(area).forEach(function(element){
+      window.v227ToiletScope.template(area,elements(area)).forEach(function(element){
         var key = elementKey(element);
         out.push(makeRow(area, fr, element, (areaRows.some(function(row){ return norm(row.element) === norm(element); }) ? areaRows.filter(function(row){ return norm(row.element) === norm(element); }) : areaRows.filter(function(row){ return elementKey(row.element) === key; }))));
       });
@@ -32610,7 +32618,7 @@ body.v195ShowRooms #newAudit #v162AuditTools #v191SaveAudit{
     return out;
   }
   function normaliseRows(list, type){
-    list = Array.isArray(list) ? list : [];
+    list = window.v227ToiletScope.rows(Array.isArray(list) ? list : []);
     if (!isHealthcareType(type)) return list;
     var areas = [];
     list.forEach(function(row){ if (row && text(row.area) && !areas.some(function(area){ return norm(area) === norm(row.area); })) areas.push(row.area); });
@@ -33014,6 +33022,15 @@ body #newAudit .v191AuditCard[data-row-id] .v191Element {
   margin: 6px 0 10px !important;
 }
 </style>
+<script id="v227-toilet-template-filter">
+document.addEventListener('DOMContentLoaded',function(){
+  var previous=window.templateFor;
+  if(typeof previous==='function'){
+    window.templateFor=function(type,room){return window.v227ToiletScope.template(room||type,previous.apply(this,arguments));};
+    try{templateFor=window.templateFor;}catch(e){}
+  }
+});
+</script>
 </body>
 </html>
 
