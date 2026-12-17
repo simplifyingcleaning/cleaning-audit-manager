@@ -159,7 +159,7 @@ window.addEventListener('click',function(e){
     var score=m.score==null?'N/A':esc(m.score)+'%',faults=items.filter(function(r){return /^(Partially met|Not met)$/.test(r.status);});
     var groups={};areas.forEach(function(a){if(a.score==null)return;var k=a.fr||'Unassigned';if(!groups[k])groups[k]={names:[],achieved:0,possible:0,target:a.target,stars:[]};var g=groups[k];g.names.push(a.area);g.achieved+=a.achieved;g.possible+=a.possible;g.stars.push(a.star);});
     var performance=dental?'<h2>Performance against healthcare risk targets</h2><table><thead><tr><th>Risk / audited areas</th><th>Score</th><th>Target</th><th>Area ratings</th></tr></thead><tbody>'+Object.keys(groups).sort().map(function(fr){var g=groups[fr],s=g.possible?Math.round(100*g.achieved/g.possible):null,lo=Math.min.apply(null,g.stars),hi=Math.max.apply(null,g.stars);return '<tr><td><b>'+esc(fr)+'</b> '+esc(brief(g.names.join(', '),95))+'</td><td>'+ (s==null?'N/A':s+'%')+'</td><td>'+(g.target==null?'Not set':esc(g.target)+'%')+'</td><td>'+(lo===hi?stars(lo):esc(lo)+'–'+esc(hi)+' stars')+'</td></tr>';}).join('')+'</tbody></table><p class="v226Small">Scores grouped by risk category; individual room scores and star ratings follow.</p>':'';
-    var findings=faults.slice().sort(function(a,b){return (a.status==='Not met'?0:1)-(b.status==='Not met'?0:1);}).slice(0,dental?1:4);
+    var findings=faults.slice().sort(function(a,b){return (a.status==='Not met'?0:1)-(b.status==='Not met'?0:1);}).slice(0,dental?1:(window.v228FloorScores && window.v228FloorScores.calculate(items)?2:4));
     var findingHtml=findings.length?'<h2>Findings that need action</h2><table><thead><tr><th>Where / finding</th><th>Outcome</th><th>Required action</th></tr></thead><tbody>'+findings.map(function(r){var note=clean(r.observation);if(!note||/^standard /i.test(note))note=r.element;return '<tr><td><b>'+esc(brief(r.area,35))+'</b><br>'+esc(brief(note,100))+'</td><td>'+esc(r.status)+'</td><td>'+esc(brief(r.actionText||r.action||'Review the affected element and record the corrective action.',100))+'</td></tr>';}).join('')+'</tbody></table>'+(faults.length>findings.length?'<p class="v226Small">'+(faults.length-findings.length)+' additional findings are listed in the detailed report.</p>':''):'';
     var reviews=audit.previousActionReviews||[],closed=reviews.filter(function(r){return /^(met|complete|completed|closed)$/i.test(clean(r.status));}).length;
     var summary=faults.length?'The audit recorded '+items.filter(function(r){return r.status==='Met';}).length+' Met, '+items.filter(function(r){return r.status==='Partially met';}).length+' Partially met and '+items.filter(function(r){return r.status==='Not met';}).length+' Not met checks across '+areas.length+' areas. Prioritise the findings below and use the detailed report for the full action list.':items.some(function(r){return r.status==='Met';})?'All applicable recorded checks were Met. No cleaning deficiencies were recorded. Continue the agreed cleaning routine and check standards remain consistent.':'No applicable scored checks were recorded. A score or cleanliness assurance cannot be inferred.';
@@ -33055,6 +33055,71 @@ document.addEventListener('DOMContentLoaded',function(){
     try{templateFor=window.templateFor;}catch(e){}
   }
 });
+</script>
+<script id="v228-floor-scores">
+(function(){
+  function group(area){
+    var text=String(area||'').trim();
+    if(/^Shared stairs\s*-/i.test(text)) return 'Shared stairs';
+    if(/^Ground Floor\s*-/i.test(text)) return 'Ground Floor';
+    if(/^Floor 1\s*-/i.test(text)) return 'Floor 1';
+    if(/^Floor 2\s*-/i.test(text)) return 'Floor 2';
+    return '';
+  }
+  function calculate(items){
+    items=items||[];
+    if(!items.some(function(r){return group(r.area);}))return null;
+    var order=['Ground Floor','Floor 1','Floor 2','Shared stairs'], groups={}, total={earned:0,possible:0,na:0,unassessed:0};
+    items.forEach(function(row){
+      var name=group(row.area)||'Other areas';
+      if(!groups[name])groups[name]={name:name,earned:0,possible:0,na:0,unassessed:0};
+      var g=groups[name], points={'Met':2,'Partially met':1,'Not met':0};
+      if(Object.prototype.hasOwnProperty.call(points,row.status)){
+        g.earned+=points[row.status];g.possible+=2;total.earned+=points[row.status];total.possible+=2;
+      }else if(row.status==='N/A'){g.na++;total.na++;}else{g.unassessed++;total.unassessed++;}
+    });
+    if(groups['Other areas'])order.push('Other areas');
+    function score(g){g.score=g.possible?Math.round(100*g.earned/g.possible):null;return g;}
+    return {groups:order.filter(function(n){return groups[n];}).map(function(n){return score(groups[n]);}),total:score(total)};
+  }
+  function table(items){
+    var result=calculate(items);if(!result)return '';
+    function score(g){return g.score===null?'Not scored':g.score+'%';}
+    return '<section class="v228Floors" aria-label="Floor scores"><h2>Floor scores</h2><table><thead><tr><th>Floor / area</th><th>Score</th><th>Points achieved</th></tr></thead><tbody>'+result.groups.map(function(g){return '<tr><td>'+g.name+'</td><td><b>'+score(g)+'</b></td><td>'+g.earned+' / '+g.possible+'</td></tr>';}).join('')+'<tr><th>Whole building</th><th>'+score(result.total)+'</th><th>'+result.total.earned+' / '+result.total.possible+'</th></tr></tbody></table><p class="v226Small">Met = 2, Partially met = 1, Not met = 0; N/A excluded. The building score uses all assessed checks; shared stairs count once.'+(result.total.unassessed?' '+result.total.unassessed+' checks remain unassessed.':'')+'</p></section>';
+  }
+  window.v228FloorScores={group:group,calculate:calculate,table:table};
+  function install(){
+    var summary=window.v221ReportSummary;
+    if(summary&&!summary.floorScoresInstalled){
+      var original=summary.render;
+      summary.render=function(audit,report){
+        var html=original(audit,report);
+        if(audit.locationType==='dental')return html;
+        var panel=table(audit.items);
+        return panel?html.replace('<h2>What this result means</h2>',panel+'<h2>What this result means</h2>'):html;
+      };
+      summary.css+='.v228Floors{margin:10px 0}.v228Floors table{width:100%;border-collapse:collapse}.v228Floors th,.v228Floors td{text-align:left;padding:5px 8px;border-bottom:1px solid #e4ddea}.v228Floors th{background:#f4f0f8}.v228Floors h2{color:#592b87}.v228Floors p{font-size:11px;line-height:1.4}';
+      summary.floorScoresInstalled=true;
+    }
+    var timer;
+    function refresh(){
+      var host=document.getElementById('newAudit'), rows;
+      if(!host)return;
+      try{rows=typeof draftRows!=='undefined'?draftRows:[];}catch(e){rows=[];}
+      var panel=table(rows), box=document.getElementById('v228DraftFloors');
+      if(!panel){if(box)box.remove();return;}
+      if(!box){box=document.createElement('div');box.id='v228DraftFloors';box.style.cssText='background:#fff;border:1px solid #ddd1e8;border-radius:12px;padding:16px;margin:14px 0';var target=document.getElementById('auditRows');if(target)target.parentNode.insertBefore(box,target);else host.appendChild(box);}
+      if(box.innerHTML!==panel)box.innerHTML=panel;
+    }
+    function schedule(){clearTimeout(timer);timer=setTimeout(refresh,120);}
+    document.addEventListener('click',schedule);document.addEventListener('change',schedule);
+    var rowsHost=document.getElementById('auditRows');
+    if(rowsHost)new MutationObserver(schedule).observe(rowsHost,{childList:true,subtree:true});
+    refresh();
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install);else install();
+})();
+
 </script>
 </body>
 </html>
